@@ -18,6 +18,15 @@ namespace NzbDrone.Core.Parser.Model
         public Series Series { get; set; }
         public List<Series> AmbiguousSeries { get; set; } = new List<Series>();
         public List<Episode> Episodes { get; set; }
+
+        // Ids of the episodes of a pack to download, empty when the whole release is downloaded
+        public List<int> SelectedEpisodeIds { get; set; }
+
+        // Only some episodes of the release are downloaded, so the download client has to skip the other files
+        public bool RequiresFileSelection { get; set; }
+
+        // Estimated size of the selected episodes, null when the whole release is downloaded
+        public long? SelectedSize { get; set; }
         public bool EpisodeRequested { get; set; }
         public bool DownloadAllowed { get; set; }
         public TorrentSeedConfiguration SeedConfiguration { get; set; }
@@ -30,9 +39,14 @@ namespace NzbDrone.Core.Parser.Model
         public RemoteEpisode()
         {
             Episodes = new List<Episode>();
+            SelectedEpisodeIds = new List<int>();
             CustomFormats = new List<CustomFormat>();
             Languages = new List<Language>();
         }
+
+        public bool HasSelectedEpisodes => SelectedEpisodeIds is { Count: > 0 };
+
+        public long DownloadSize => SelectedSize ?? Release.Size;
 
         public bool IsRecentEpisode()
         {

@@ -370,5 +370,42 @@ namespace NzbDrone.Core.Test.Download
             mockTorrent.Verify(c => c.Download(It.IsAny<RemoteEpisode>(), It.IsAny<IIndexer>()), Times.Once());
             mockUsenet.Verify(c => c.Download(It.IsAny<RemoteEpisode>(), It.IsAny<IIndexer>()), Times.Never());
         }
+
+        private void GivenMultiSeasonPackWithSelectedEpisodes()
+        {
+            _parseResult.Release.DownloadProtocol = DownloadProtocol.Torrent;
+            _parseResult.ParsedEpisodeInfo = new ParsedEpisodeInfo { FullSeason = true, SeasonNumbers = [1, 2] };
+            _parseResult.SelectedEpisodeIds = [201];
+            _parseResult.RequiresFileSelection = true;
+        }
+
+        [Test]
+        public async Task should_use_client_that_supports_file_selection_for_multi_season_pack()
+        {
+            GivenMultiSeasonPackWithSelectedEpisodes();
+
+            var unsupported = WithTorrentClient();
+            var supported = WithTorrentClient();
+            supported.SetupGet(s => s.Definition).Returns(Builder<IndexerDefinition>.CreateNew().With(d => d.Id = 2).Build());
+            supported.SetupGet(s => s.SupportsPackFileSelection).Returns(true);
+
+            await Subject.DownloadReport(_parseResult, null);
+
+            unsupported.Verify(c => c.Download(It.IsAny<RemoteEpisode>(), It.IsAny<IIndexer>()), Times.Never());
+            supported.Verify(c => c.Download(It.IsAny<RemoteEpisode>(), It.IsAny<IIndexer>()), Times.Once());
+        }
+
+        [Test]
+        public void should_not_download_multi_season_pack_with_client_without_file_selection()
+        {
+            GivenMultiSeasonPackWithSelectedEpisodes();
+
+            var unsupported = WithTorrentClient();
+
+            Assert.ThrowsAsync<DownloadClientUnavailableException>(async () => await Subject.DownloadReport(_parseResult, null));
+
+            unsupported.Verify(c => c.Download(It.IsAny<RemoteEpisode>(), It.IsAny<IIndexer>()), Times.Never());
+            VerifyEventNotPublished<EpisodeGrabbedEvent>();
+        }
     }
 }

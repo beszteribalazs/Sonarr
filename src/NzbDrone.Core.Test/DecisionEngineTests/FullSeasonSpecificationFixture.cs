@@ -25,7 +25,7 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
                   .Setup(s => s.EnabledForTags(It.IsAny<HashSet<int>>(), It.IsAny<int>()))
                   .Returns(new List<ReleaseProfile>());
 
-            var show = Builder<Series>.CreateNew().With(s => s.Id = 1234).Build();
+            var show = Builder<Series>.CreateNew().With(s => s.Id = 1234).With(s => s.Status = SeriesStatusType.Continuing).Build();
             _remoteEpisode = new RemoteEpisode
             {
                 ParsedEpisodeInfo = new ParsedEpisodeInfo
@@ -78,6 +78,22 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
         public void should_return_false_if_an_episode_does_not_have_an_air_date()
         {
             _remoteEpisode.Episodes.Last().AirDateUtc = null;
+            Subject.IsSatisfiedBy(_remoteEpisode, new()).Accepted.Should().BeFalse();
+        }
+
+        [Test]
+        public void should_return_true_if_an_episode_of_an_ended_series_does_not_have_an_air_date()
+        {
+            _remoteEpisode.Series.Status = SeriesStatusType.Ended;
+            _remoteEpisode.Episodes.Last().AirDateUtc = null;
+            Subject.IsSatisfiedBy(_remoteEpisode, new()).Accepted.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_return_false_if_an_episode_of_an_ended_series_has_not_aired()
+        {
+            _remoteEpisode.Series.Status = SeriesStatusType.Ended;
+            _remoteEpisode.Episodes.Last().AirDateUtc = DateTime.UtcNow.AddDays(+2);
             Subject.IsSatisfiedBy(_remoteEpisode, new()).Accepted.Should().BeFalse();
         }
 

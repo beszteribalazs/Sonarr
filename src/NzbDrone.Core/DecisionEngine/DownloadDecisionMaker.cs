@@ -28,6 +28,7 @@ namespace NzbDrone.Core.DecisionEngine
         private readonly ICustomFormatCalculationService _formatCalculator;
         private readonly IRemoteEpisodeAggregationService _aggregationService;
         private readonly ISceneMappingService _sceneMappingService;
+        private readonly IPackEpisodeSelectionService _packEpisodeSelectionService;
         private readonly Logger _logger;
 
         public DownloadDecisionMaker(IEnumerable<IDownloadDecisionEngineSpecification> specifications,
@@ -35,6 +36,7 @@ namespace NzbDrone.Core.DecisionEngine
                                      ICustomFormatCalculationService formatService,
                                      IRemoteEpisodeAggregationService aggregationService,
                                      ISceneMappingService sceneMappingService,
+                                     IPackEpisodeSelectionService packEpisodeSelectionService,
                                      Logger logger)
         {
             _specifications = specifications;
@@ -42,6 +44,7 @@ namespace NzbDrone.Core.DecisionEngine
             _formatCalculator = formatService;
             _aggregationService = aggregationService;
             _sceneMappingService = sceneMappingService;
+            _packEpisodeSelectionService = packEpisodeSelectionService;
             _logger = logger;
         }
 
@@ -124,6 +127,8 @@ namespace NzbDrone.Core.DecisionEngine
                         }
                         else
                         {
+                            // Narrows a multi-season pack to its wanted seasons, so the specifications only check those
+                            _packEpisodeSelectionService.SelectWantedEpisodes(remoteEpisode, searchCriteria);
                             _aggregationService.Augment(remoteEpisode);
 
                             remoteEpisode.CustomFormats = _formatCalculator.ParseCustomFormat(remoteEpisode, remoteEpisode.Release.Size);

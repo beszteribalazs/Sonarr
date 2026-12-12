@@ -58,6 +58,14 @@ namespace NzbDrone.Core.Test.DecisionEngineTests
         }
 
         [Test]
+        public void should_return_true_if_multi_season_release_has_selected_episodes()
+        {
+            _remoteEpisode.SelectedEpisodeIds = [301];
+
+            Subject.IsSatisfiedBy(_remoteEpisode, new()).Accepted.Should().BeTrue();
+        }
+
+        [Test]
         public void should_return_false_if_is_a_multi_season_release_in_interactive_search()
         {
             var information = new ReleaseDecisionInformation(false, new SeasonSearchCriteria { SeasonNumber = 3, InteractiveSearch = true });

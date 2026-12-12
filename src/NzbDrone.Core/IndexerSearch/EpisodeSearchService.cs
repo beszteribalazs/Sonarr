@@ -59,13 +59,22 @@ namespace NzbDrone.Core.IndexerSearch
                 }
             }
 
+            // A pack grabbed for one season can contain the wanted episodes of other seasons as well
+            var grabbedEpisodeIds = new HashSet<int>();
+
             foreach (var group in groups.OrderBy(g => g.Episodes.Min(e => e.LastSearchTime ?? DateTime.MinValue)))
             {
                 List<DownloadDecision> decisions;
 
                 var seriesId = group.SeriesId;
                 var seasonNumber = group.SeasonNumber;
-                var groupEpisodes = group.Episodes;
+                var groupEpisodes = group.Episodes.Where(e => !grabbedEpisodeIds.Contains(e.Id)).ToList();
+
+                if (groupEpisodes.Empty())
+                {
+                    _logger.Debug("Episodes in season {0} of [{1}] were already grabbed in this search", seasonNumber, seriesId);
+                    continue;
+                }
 
                 if (groupEpisodes.Count > 1)
                 {
@@ -97,6 +106,7 @@ namespace NzbDrone.Core.IndexerSearch
                 var processed = await _processDownloadDecisions.ProcessDecisions(decisions);
 
                 downloadedCount += processed.Grabbed.Count;
+                grabbedEpisodeIds.UnionWith(processed.Grabbed.SelectMany(d => d.RemoteEpisode.Episodes).Select(e => e.Id));
             }
 
             _logger.ProgressInfo("Completed search for {0} episodes. {1} reports downloaded.", episodes.Count, downloadedCount);
@@ -109,10 +119,21 @@ namespace NzbDrone.Core.IndexerSearch
 
         public void Execute(EpisodeSearchCommand message)
         {
+            // A pack grabbed for one episode can contain other searched episodes as well
+            var grabbedEpisodeIds = new HashSet<int>();
+
             foreach (var episodeId in message.EpisodeIds)
             {
+                if (grabbedEpisodeIds.Contains(episodeId))
+                {
+                    _logger.Debug("Episode {0} was already grabbed in this search", episodeId);
+                    continue;
+                }
+
                 var decisions = _releaseSearchService.EpisodeSearch(episodeId, message.Trigger == CommandTrigger.Manual, false).GetAwaiter().GetResult();
                 var processed = _processDownloadDecisions.ProcessDecisions(decisions).GetAwaiter().GetResult();
+
+                grabbedEpisodeIds.UnionWith(processed.Grabbed.SelectMany(d => d.RemoteEpisode.Episodes).Select(e => e.Id));
 
                 _logger.ProgressInfo("Episode search completed. {0} reports downloaded.", processed.Grabbed.Count);
             }

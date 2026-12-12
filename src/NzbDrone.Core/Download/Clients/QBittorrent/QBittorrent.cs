@@ -54,6 +54,22 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
         private IQBittorrentProxy Proxy => _proxySelector.GetProxy(Settings);
         private Version ProxyApiVersion => _proxySelector.GetApiVersion(Settings);
 
+        public override bool SupportsPackFileSelection
+        {
+            get
+            {
+                try
+                {
+                    return ProxyApiVersion >= new Version(2, 0);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Debug(ex, "Unable to get the qBittorrent API version");
+                    return false;
+                }
+            }
+        }
+
         public override void MarkItemAsImported(DownloadClientItem downloadClientItem)
         {
             // set post-import category
@@ -75,6 +91,12 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
 
         protected override string AddFromMagnetLink(RemoteEpisode remoteEpisode, string hash, string magnetLink)
         {
+            if (remoteEpisode.RequiresFileSelection)
+            {
+                // The file list of a magnet link is only known once qBittorrent fetched its metadata, falls back to the .torrent file
+                throw new NotSupportedException("Downloading only some episodes of a pack requires a .torrent file");
+            }
+
             if (!Proxy.GetConfig(Settings).DhtEnabled && !magnetLink.Contains("&tr="))
             {
                 throw new NotSupportedException("Magnet Links without trackers not supported if DHT is disabled");
@@ -156,6 +178,11 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
 
         protected override string AddFromTorrentFile(RemoteEpisode remoteEpisode, string hash, string filename, byte[] fileContent)
         {
+            if (remoteEpisode.RequiresFileSelection)
+            {
+                return AddFromTorrentFileWithSelectedEpisodes(remoteEpisode, hash, filename, fileContent);
+            }
+
             var setShareLimits = remoteEpisode.SeedConfiguration != null && (remoteEpisode.SeedConfiguration.Ratio.HasValue || remoteEpisode.SeedConfiguration.SeedTime.HasValue);
             var addHasSetShareLimits = setShareLimits && ProxyApiVersion >= new Version(2, 8, 1);
             var isRecentEpisode = remoteEpisode.IsRecentEpisode();
@@ -228,6 +255,194 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
             }
 
             return hash;
+        }
+
+        private string AddFromTorrentFileWithSelectedEpisodes(RemoteEpisode remoteEpisode, string hash, string filename, byte[] fileContent)
+        {
+            var setShareLimits = remoteEpisode.SeedConfiguration != null && (remoteEpisode.SeedConfiguration.Ratio.HasValue || remoteEpisode.SeedConfiguration.SeedTime.HasValue);
+            var addHasSetShareLimits = setShareLimits && ProxyApiVersion >= new Version(2, 8, 1);
+            var isRecentEpisode = remoteEpisode.IsRecentEpisode();
+            var moveToTop = (isRecentEpisode && Settings.RecentTvPriority == (int)QBittorrentPriority.First) || (!isRecentEpisode && Settings.OlderTvPriority == (int)QBittorrentPriority.First);
+
+            try
+            {
+                // Added stopped, so nothing is downloaded before the files of the other episodes are skipped
+                Proxy.AddStoppedTorrentFromFile(filename, fileContent, addHasSetShareLimits ? remoteEpisode.SeedConfiguration : null, Settings);
+            }
+            catch (DownloadClientException ex) when (ex.InnerException is HttpException httpException && httpException.Response.StatusCode is HttpStatusCode.Conflict)
+            {
+                if (!Proxy.IsTorrentLoaded(hash.ToLower(), Settings))
+                {
+                    throw new DownloadClientDuplicateReleaseException(remoteEpisode.Release, "QBittorrent rejected the torrent file due to a conflict", ex);
+                }
+
+                // The pack is already in qBittorrent from an earlier grab, the files of the wanted episodes are added to it
+                AddFilesOfWantedEpisodes(remoteEpisode, hash);
+                StartWithInitialState(remoteEpisode, hash);
+
+                return hash;
+            }
+
+            try
+            {
+                if (!WaitForTorrent(hash))
+                {
+                    throw new DownloadClientException("Torrent {0} did not show up in qBittorrent", hash);
+                }
+
+                SkipFilesOfUnwantedEpisodes(remoteEpisode, hash);
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "Failed to select the files of episode(s) {0} in '{1}', removing the torrent", PackFiles.FormatEpisodes(remoteEpisode.Episodes), remoteEpisode.Release.Title);
+
+                try
+                {
+                    Proxy.RemoveTorrent(hash.ToLower(), true, Settings);
+                }
+                catch (Exception removeEx)
+                {
+                    _logger.Error(removeEx, "Failed to remove torrent {0} from qBittorrent, remove it manually before it is started", hash);
+                }
+
+                throw new DownloadClientException("Failed to select the episodes to download from pack '{0}'", ex, remoteEpisode.Release.Title);
+            }
+
+            if (!addHasSetShareLimits && setShareLimits)
+            {
+                try
+                {
+                    Proxy.SetTorrentSeedingConfiguration(hash.ToLower(), remoteEpisode.SeedConfiguration, Settings);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn(ex, "Failed to set the torrent seed criteria for {0}.", hash);
+                }
+            }
+
+            if (moveToTop)
+            {
+                try
+                {
+                    Proxy.MoveTorrentToTopInQueue(hash.ToLower(), Settings);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn(ex, "Failed to set the torrent priority for {0}.", hash);
+                }
+            }
+
+            if (Settings.AddSeriesTags && remoteEpisode.Series.Tags.Count > 0)
+            {
+                try
+                {
+                    Proxy.AddTags(hash.ToLower(), _tagRepository.GetTags(remoteEpisode.Series.Tags).Select(tag => tag.Label), Settings);
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn(ex, "Failed to add tags for {0}.", hash);
+                }
+            }
+
+            StartWithInitialState(remoteEpisode, hash);
+
+            return hash;
+        }
+
+        private void StartWithInitialState(RemoteEpisode remoteEpisode, string hash)
+        {
+            try
+            {
+                switch ((QBittorrentState)Settings.InitialState)
+                {
+                    case QBittorrentState.ForceStart:
+                        Proxy.SetForceStart(hash.ToLower(), true, Settings);
+                        break;
+                    case QBittorrentState.Start:
+                        Proxy.StartTorrent(hash.ToLower(), Settings);
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn(ex, "Failed to start torrent {0} with only episode(s) {1} selected", hash, PackFiles.FormatEpisodes(remoteEpisode.Episodes));
+            }
+        }
+
+        private void AddFilesOfWantedEpisodes(RemoteEpisode remoteEpisode, string hash)
+        {
+            var files = Proxy.GetTorrentFiles(hash.ToLower(), Settings);
+            var wantedIndexes = new List<int>();
+            var wantedFileCount = 0;
+
+            for (var i = 0; i < files.Count; i++)
+            {
+                var packFile = PackFiles.Parse(files[i].Name);
+
+                if (packFile == null || !PackFiles.IsWanted(packFile, remoteEpisode.Episodes))
+                {
+                    continue;
+                }
+
+                wantedFileCount++;
+
+                if (files[i].Priority == 0)
+                {
+                    wantedIndexes.Add(files[i].Index ?? i);
+                }
+            }
+
+            if (wantedFileCount == 0)
+            {
+                throw new DownloadClientException("No file of episode(s) {0} found in torrent {1}", PackFiles.FormatEpisodes(remoteEpisode.Episodes), hash);
+            }
+
+            if (wantedIndexes.Any())
+            {
+                Proxy.SetFilePriority(hash.ToLower(), wantedIndexes, 1, Settings);
+            }
+
+            _logger.Debug("Torrent {0} was already added, selected {1} more file(s) of episode(s) {2}", hash, wantedIndexes.Count, PackFiles.FormatEpisodes(remoteEpisode.Episodes));
+        }
+
+        private void SkipFilesOfUnwantedEpisodes(RemoteEpisode remoteEpisode, string hash)
+        {
+            var files = Proxy.GetTorrentFiles(hash.ToLower(), Settings);
+            var wantedEpisodes = remoteEpisode.Episodes;
+            var skippedIndexes = new List<int>();
+            var selectedFileCount = 0;
+
+            for (var i = 0; i < files.Count; i++)
+            {
+                var packFile = PackFiles.Parse(files[i].Name);
+
+                // Files without a known season (for example the pack's .nfo) are kept
+                if (packFile == null)
+                {
+                    continue;
+                }
+
+                if (PackFiles.IsWanted(packFile, wantedEpisodes))
+                {
+                    selectedFileCount++;
+                }
+                else
+                {
+                    skippedIndexes.Add(files[i].Index ?? i);
+                }
+            }
+
+            if (selectedFileCount == 0)
+            {
+                throw new DownloadClientException("No file of episode(s) {0} found in the torrent", PackFiles.FormatEpisodes(wantedEpisodes));
+            }
+
+            if (skippedIndexes.Any())
+            {
+                Proxy.SetFilePriority(hash.ToLower(), skippedIndexes, 0, Settings);
+            }
+
+            _logger.Debug("Selected {0} file(s) of episode(s) {1} in '{2}', skipped {3} file(s)", selectedFileCount, PackFiles.FormatEpisodes(wantedEpisodes), remoteEpisode.Release.Title, skippedIndexes.Count);
         }
 
         protected bool WaitForTorrent(string hash)

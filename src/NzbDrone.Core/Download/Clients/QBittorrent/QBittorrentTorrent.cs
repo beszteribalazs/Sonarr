@@ -62,5 +62,12 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
     public class QBittorrentTorrentFile
     {
         public string Name { get; set; }
+
+        // File index, returned since qBittorrent 4.3.0 (API 2.8.2). Older versions return the files in index order.
+        public int? Index { get; set; }
+
+        public long Size { get; set; }
+
+        public int Priority { get; set; }
     }
 }

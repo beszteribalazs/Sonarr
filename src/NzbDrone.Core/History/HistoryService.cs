@@ -189,6 +189,11 @@ namespace NzbDrone.Core.History
                     history.Data.Add("TorrentInfoHash", torrentRelease.InfoHash);
                 }
 
+                if (message.Episode.HasSelectedEpisodes)
+                {
+                    history.Data.Add("SelectedEpisodeIds", string.Join(",", message.Episode.SelectedEpisodeIds));
+                }
+
                 _historyRepository.Insert(history);
             }
         }

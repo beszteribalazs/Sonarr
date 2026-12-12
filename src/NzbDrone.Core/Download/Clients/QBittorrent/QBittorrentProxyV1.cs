@@ -191,6 +191,21 @@ namespace NzbDrone.Core.Download.Clients.QBittorrent
             }
         }
 
+        public void AddStoppedTorrentFromFile(string fileName, byte[] fileContent, TorrentSeedConfiguration seedConfiguration, QBittorrentSettings settings)
+        {
+            throw new NotSupportedException("qBittorrent api v1 does not support downloading only some files of a torrent");
+        }
+
+        public void SetFilePriority(string hash, IEnumerable<int> fileIndexes, int priority, QBittorrentSettings settings)
+        {
+            throw new NotSupportedException("qBittorrent api v1 does not support downloading only some files of a torrent");
+        }
+
+        public void StartTorrent(string hash, QBittorrentSettings settings)
+        {
+            throw new NotSupportedException("qBittorrent api v1 does not support downloading only some files of a torrent");
+        }
+
         public void RemoveTorrent(string hash, bool removeData, QBittorrentSettings settings)
         {
             var request = BuildRequest(settings).Resource(removeData ? "/command/deletePerm" : "/command/delete")

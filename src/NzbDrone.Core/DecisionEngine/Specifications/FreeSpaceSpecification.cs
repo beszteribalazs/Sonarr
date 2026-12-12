@@ -37,7 +37,7 @@ namespace NzbDrone.Core.DecisionEngine.Specifications
                 return DownloadSpecDecision.Accept();
             }
 
-            var size = subject.Release.Size;
+            var size = subject.DownloadSize;
             var path = subject.Series.Path;
             var freeSpace = _cache.Get(path, () => GetFreeSpaceForPath(path), TimeSpan.FromSeconds(5));
 

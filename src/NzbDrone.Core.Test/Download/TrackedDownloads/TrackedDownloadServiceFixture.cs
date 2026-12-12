@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using FluentAssertions;
@@ -9,6 +10,7 @@ using NzbDrone.Core.Download.TrackedDownloads;
 using NzbDrone.Core.History;
 using NzbDrone.Core.Indexers;
 using NzbDrone.Core.Indexers.TorrentRss;
+using NzbDrone.Core.IndexerSearch.Definitions;
 using NzbDrone.Core.Languages;
 using NzbDrone.Core.Parser;
 using NzbDrone.Core.Parser.Model;
@@ -130,7 +132,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             };
 
             Mocker.GetMock<IParsingService>()
-                .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SearchCriteriaBase>()))
                 .Returns(remoteEpisode);
 
             var client = new DownloadClientDefinition()
@@ -192,7 +194,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
                   .Returns(remoteEpisode);
 
             Mocker.GetMock<IParsingService>()
-                  .Setup(s => s.ParseSpecialEpisodeTitle(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Setup(s => s.ParseSpecialEpisodeTitle(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SearchCriteriaBase>()))
                   .Returns(remoteEpisode.ParsedEpisodeInfo);
 
             var client = new DownloadClientDefinition()
@@ -243,7 +245,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
                                 };
 
             Mocker.GetMock<IParsingService>()
-                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SearchCriteriaBase>()))
                   .Returns(remoteEpisode);
 
             Mocker.GetMock<IHistoryService>()
@@ -273,7 +275,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             Subject.GetTrackedDownloads().Should().HaveCount(1);
 
             Mocker.GetMock<IParsingService>()
-                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SearchCriteriaBase>()))
                   .Returns(default(RemoteEpisode));
 
             Subject.Handle(new EpisodeInfoRefreshedEvent(remoteEpisode.Series, new List<Episode>(), new List<Episode>(), remoteEpisode.Episodes));
@@ -302,7 +304,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             };
 
             Mocker.GetMock<IParsingService>()
-                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SearchCriteriaBase>()))
                   .Returns(default(RemoteEpisode));
 
             Mocker.GetMock<IHistoryService>()
@@ -332,7 +334,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             Subject.GetTrackedDownloads().Should().HaveCount(1);
 
             Mocker.GetMock<IParsingService>()
-                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SearchCriteriaBase>()))
                   .Returns(default(RemoteEpisode));
 
             Subject.Handle(new EpisodeInfoRefreshedEvent(remoteEpisode.Series, new List<Episode>(), new List<Episode>(), remoteEpisode.Episodes));
@@ -361,7 +363,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             };
 
             Mocker.GetMock<IParsingService>()
-                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SearchCriteriaBase>()))
                   .Returns(default(RemoteEpisode));
 
             Mocker.GetMock<IHistoryService>()
@@ -391,7 +393,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             Subject.GetTrackedDownloads().Should().HaveCount(1);
 
             Mocker.GetMock<IParsingService>()
-                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SearchCriteriaBase>()))
                   .Returns(default(RemoteEpisode));
 
             Subject.Handle(new SeriesDeletedEvent([remoteEpisode.Series], true, true));
@@ -582,7 +584,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
                                 };
 
             Mocker.GetMock<IParsingService>()
-                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SearchCriteriaBase>()))
                   .Returns(remoteEpisode);
 
             Mocker.GetMock<IHistoryService>()
@@ -611,7 +613,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             Subject.TrackDownload(client, item);
 
             Mocker.GetMock<IParsingService>()
-                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SearchCriteriaBase>()))
                   .Returns(new RemoteEpisode { Episodes = [] });
         }
 
@@ -624,7 +626,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             GivenTrackedDownloadForSeries(null, [series, otherSeries]);
 
             Mocker.GetMock<IParsingService>()
-                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SearchCriteriaBase>()))
                   .Returns(new RemoteEpisode { Series = series, Episodes = [] });
 
             Subject.Handle(new SeriesDeletedEvent([otherSeries], false, false));
@@ -641,7 +643,7 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             GivenTrackedDownloadForSeries(series);
 
             Mocker.GetMock<IParsingService>()
-                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), null))
+                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SearchCriteriaBase>()))
                   .Returns(new RemoteEpisode { AmbiguousSeries = [series, addedSeries], Episodes = [] });
 
             Subject.Handle(new SeriesAddedEvent(addedSeries));
@@ -663,6 +665,109 @@ namespace NzbDrone.Core.Test.Download.TrackedDownloads
             Subject.Handle(new SeriesAddedEvent(addedSeries));
 
             Subject.GetTrackedDownloads().First().RemoteEpisode.Series.Should().Be(series);
+        }
+
+        private static EpisodeHistory GivenPackGrab(string selectedEpisodeIds, int minutesAgo = 0)
+        {
+            var grabbedHistory = new EpisodeHistory
+            {
+                Date = DateTime.UtcNow.AddMinutes(-minutesAgo),
+                DownloadId = "35238",
+                SourceTitle = "TV Series S01-S03",
+                SeriesId = 5,
+                EpisodeId = 21,
+                EventType = EpisodeHistoryEventType.Grabbed
+            };
+
+            // Persisted history data comes back with camel cased keys
+            grabbedHistory.Data.Add("selectedEpisodeIds", selectedEpisodeIds);
+
+            return grabbedHistory;
+        }
+
+        private TrackedDownload GivenTrackedPack(params EpisodeHistory[] history)
+        {
+            Mocker.GetMock<IHistoryService>()
+                .Setup(s => s.FindByDownloadId(It.Is<string>(sr => sr == "35238")))
+                .Returns(history.ToList());
+
+            var remoteEpisode = new RemoteEpisode
+            {
+                Series = new Series { Id = 5 },
+                Episodes =
+                [
+                    new Episode { Id = 11, SeasonNumber = 1 },
+                    new Episode { Id = 21, SeasonNumber = 2 },
+                    new Episode { Id = 22, SeasonNumber = 2 },
+                    new Episode { Id = 31, SeasonNumber = 3 }
+                ],
+                ParsedEpisodeInfo = new ParsedEpisodeInfo
+                {
+                    SeriesTitle = "TV Series",
+                    FullSeason = true,
+                    SeasonNumbers = [1, 2, 3]
+                }
+            };
+
+            Mocker.GetMock<IParsingService>()
+                  .Setup(s => s.Map(It.IsAny<ParsedEpisodeInfo>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<SearchCriteriaBase>()))
+                  .Returns(remoteEpisode);
+
+            var client = new DownloadClientDefinition
+            {
+                Id = 1,
+                Protocol = DownloadProtocol.Torrent
+            };
+
+            var item = new DownloadClientItem
+            {
+                Title = "TV.Series.S01-S03.720p.WEB-DL-RlsGrp",
+                DownloadId = "35238",
+                DownloadClientInfo = new DownloadClientItemClientInfo
+                {
+                    Protocol = client.Protocol,
+                    Id = client.Id,
+                    Name = client.Name
+                }
+            };
+
+            return Subject.TrackDownload(client, item);
+        }
+
+        [Test]
+        public void should_only_expect_selected_episodes_of_multi_season_pack()
+        {
+            var trackedDownload = GivenTrackedPack(GivenPackGrab("21,31"));
+
+            trackedDownload.RemoteEpisode.SelectedEpisodeIds.Should().Equal(21, 31);
+            trackedDownload.RemoteEpisode.Episodes.Select(e => e.Id).Should().Equal(21, 31);
+        }
+
+        [Test]
+        public void should_expect_selected_episodes_of_every_grab_of_the_same_pack()
+        {
+            var trackedDownload = GivenTrackedPack(GivenPackGrab("21"), GivenPackGrab("31,21"));
+
+            trackedDownload.RemoteEpisode.SelectedEpisodeIds.Should().BeEquivalentTo([21, 31]);
+            trackedDownload.RemoteEpisode.Episodes.Select(e => e.Id).Should().Equal(21, 31);
+        }
+
+        [Test]
+        public void should_not_expect_selected_episodes_of_a_grab_of_the_same_pack_that_was_already_imported()
+        {
+            var imported = new EpisodeHistory
+            {
+                Date = DateTime.UtcNow.AddMinutes(-30),
+                DownloadId = "35238",
+                SeriesId = 5,
+                EpisodeId = 11,
+                EventType = EpisodeHistoryEventType.DownloadFolderImported
+            };
+
+            var trackedDownload = GivenTrackedPack(GivenPackGrab("31", 5), imported, GivenPackGrab("11", 60));
+
+            trackedDownload.RemoteEpisode.SelectedEpisodeIds.Should().Equal(31);
+            trackedDownload.RemoteEpisode.Episodes.Select(e => e.Id).Should().Equal(31);
         }
     }
 }

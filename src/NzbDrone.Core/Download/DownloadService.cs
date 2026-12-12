@@ -134,6 +134,12 @@ namespace NzbDrone.Core.Download
                 throw new DownloadClientUnavailableException($"{remoteEpisode.Release.DownloadProtocol} Download client isn't configured yet");
             }
 
+            if (remoteEpisode.RequiresFileSelection && !downloadClient.SupportsPackFileSelection)
+            {
+                // Not blocklisted, another download client may support it
+                throw new DownloadClientException("{0} is unable to download only some episodes of a pack", downloadClient.Definition.Name);
+            }
+
             // Get the seed configuration for this release.
             remoteEpisode.SeedConfiguration = _seedConfigProvider.GetSeedConfiguration(remoteEpisode);
 

@@ -196,11 +196,11 @@ namespace NzbDrone.Core.DecisionEngine
                     var preferredReleaseSize = runtime * preferredSize.Value.Megabytes();
 
                     // Calculate closest to the preferred size
-                    return Math.Abs((remoteEpisode.Release.Size - preferredReleaseSize).Round(200.Megabytes())) * (-1);
+                    return Math.Abs((remoteEpisode.DownloadSize - preferredReleaseSize).Round(200.Megabytes())) * (-1);
                 }
                 else
                 {
-                    return remoteEpisode.Release.Size.Round(200.Megabytes());
+                    return remoteEpisode.DownloadSize.Round(200.Megabytes());
                 }
             });
 

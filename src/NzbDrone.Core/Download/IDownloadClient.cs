@@ -9,6 +9,7 @@ namespace NzbDrone.Core.Download
     public interface IDownloadClient : IProvider
     {
         DownloadProtocol Protocol { get; }
+        bool SupportsPackFileSelection { get; }
         Task<string> Download(RemoteEpisode remoteEpisode, IIndexer indexer);
         IEnumerable<DownloadClientItem> GetItems();
         IEnumerable<DownloadClientFile> GetFiles(DownloadClientItem item);

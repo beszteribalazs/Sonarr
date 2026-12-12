@@ -21,7 +21,7 @@ namespace NzbDrone.Core.DecisionEngine.Specifications
 
         public DownloadSpecDecision IsSatisfiedBy(RemoteEpisode subject, ReleaseDecisionInformation information)
         {
-            var size = subject.Release.Size;
+            var size = subject.DownloadSize;
             var maximumSize = _configService.MaximumSize.Megabytes();
 
             if (maximumSize == 0)

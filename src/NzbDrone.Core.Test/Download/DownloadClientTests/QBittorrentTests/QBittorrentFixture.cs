@@ -14,6 +14,7 @@ using NzbDrone.Core.Download.Clients.QBittorrent;
 using NzbDrone.Core.Exceptions;
 using NzbDrone.Core.MediaFiles.TorrentInfo;
 using NzbDrone.Core.Parser.Model;
+using NzbDrone.Core.Tv;
 using NzbDrone.Core.Validation;
 using NzbDrone.Test.Common;
 
@@ -1407,6 +1408,197 @@ namespace NzbDrone.Core.Test.Download.DownloadClientTests.QBittorrentTests
 
             Mocker.GetMock<IQBittorrentProxySelector>()
                   .Verify(v => v.GetProxy(It.IsAny<QBittorrentSettings>(), true), Times.Once());
+        }
+
+        private RemoteEpisode GivenMultiSeasonPackWithWantedEpisodes(params (int Season, int Episode)[] episodes)
+        {
+            var remoteEpisode = CreateRemoteEpisode();
+            remoteEpisode.Release.Title = "Series.Title.S01-S03.720p.WEB-DL-RlsGrp";
+            remoteEpisode.ParsedEpisodeInfo.FullSeason = true;
+            remoteEpisode.ParsedEpisodeInfo.SeasonNumbers = [1, 2, 3];
+            remoteEpisode.Episodes = episodes.Select(e => new Episode { Id = (e.Season * 100) + e.Episode, SeasonNumber = e.Season, EpisodeNumber = e.Episode }).ToList();
+            remoteEpisode.SelectedEpisodeIds = remoteEpisode.Episodes.Select(e => e.Id).ToList();
+            remoteEpisode.RequiresFileSelection = true;
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Setup(s => s.IsTorrentLoaded(It.IsAny<string>(), It.IsAny<QBittorrentSettings>()))
+                  .Returns(true);
+
+            return remoteEpisode;
+        }
+
+        private void GivenTorrentFiles(params string[] names)
+        {
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Setup(s => s.GetTorrentFiles(It.IsAny<string>(), It.IsAny<QBittorrentSettings>()))
+                  .Returns(names.Select((name, index) => new QBittorrentTorrentFile { Name = name, Index = index }).ToList());
+        }
+
+        [Test]
+        public async Task Download_multi_season_pack_should_skip_files_of_unwanted_episodes_and_start()
+        {
+            var remoteEpisode = GivenMultiSeasonPackWithWantedEpisodes((2, 2), (3, 1));
+
+            GivenTorrentFiles(
+                "Pack/Pack.nfo",
+                "Pack/S01/S01E01.mkv",
+                "Pack/S02/S02E01.mkv",
+                "Pack/S02/S02E02.mkv",
+                "Pack/S03/S03E01.mkv",
+                "Pack/S03/S03E02.mkv");
+
+            var id = await Subject.Download(remoteEpisode, CreateIndexer());
+
+            id.Should().NotBeNullOrEmpty();
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.AddStoppedTorrentFromFile(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<TorrentSeedConfiguration>(), It.IsAny<QBittorrentSettings>()), Times.Once());
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.AddTorrentFromFile(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<TorrentSeedConfiguration>(), It.IsAny<QBittorrentSettings>()), Times.Never());
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.SetFilePriority(It.IsAny<string>(), It.Is<IEnumerable<int>>(i => i.SequenceEqual(new[] { 1, 2, 5 })), 0, It.IsAny<QBittorrentSettings>()), Times.Once());
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.StartTorrent(It.IsAny<string>(), It.IsAny<QBittorrentSettings>()), Times.Once());
+        }
+
+        [Test]
+        public async Task Download_multi_season_pack_should_keep_files_with_only_wanted_season_known()
+        {
+            var remoteEpisode = GivenMultiSeasonPackWithWantedEpisodes((2, 2));
+
+            GivenTorrentFiles(
+                "Pack/Season 1/01.mkv",
+                "Pack/Season 2/01.mkv",
+                "Pack/Season 2/02.mkv");
+
+            await Subject.Download(remoteEpisode, CreateIndexer());
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.SetFilePriority(It.IsAny<string>(), It.Is<IEnumerable<int>>(i => i.SequenceEqual(new[] { 0 })), 0, It.IsAny<QBittorrentSettings>()), Times.Once());
+        }
+
+        [Test]
+        public async Task Download_multi_season_pack_should_keep_torrent_stopped_if_initial_state_is_stop()
+        {
+            Subject.Definition.Settings.As<QBittorrentSettings>().InitialState = (int)QBittorrentState.Stop;
+
+            var remoteEpisode = GivenMultiSeasonPackWithWantedEpisodes((1, 1));
+            GivenTorrentFiles("Pack/S01/S01E01.mkv", "Pack/S02/S02E01.mkv");
+
+            await Subject.Download(remoteEpisode, CreateIndexer());
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.StartTorrent(It.IsAny<string>(), It.IsAny<QBittorrentSettings>()), Times.Never());
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.SetForceStart(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<QBittorrentSettings>()), Times.Never());
+        }
+
+        [Test]
+        public void Download_multi_season_pack_should_remove_torrent_if_no_file_matches_the_wanted_episodes()
+        {
+            var remoteEpisode = GivenMultiSeasonPackWithWantedEpisodes((2, 5));
+            GivenTorrentFiles("Pack/S01/S01E01.mkv", "Pack/S02/S02E01.mkv");
+
+            Assert.ThrowsAsync<DownloadClientException>(async () => await Subject.Download(remoteEpisode, CreateIndexer()));
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.RemoveTorrent(It.IsAny<string>(), true, It.IsAny<QBittorrentSettings>()), Times.Once());
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.StartTorrent(It.IsAny<string>(), It.IsAny<QBittorrentSettings>()), Times.Never());
+
+            ExceptionVerification.ExpectedWarns(1);
+        }
+
+        private void GivenPackAlreadyAdded(bool loaded)
+        {
+            var conflict = new HttpException(new HttpResponse(new HttpRequest("http://me.local/"), new HttpHeader(), Array.Empty<byte>(), System.Net.HttpStatusCode.Conflict));
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Setup(s => s.AddStoppedTorrentFromFile(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<TorrentSeedConfiguration>(), It.IsAny<QBittorrentSettings>()))
+                  .Throws(new DownloadClientException("Failed to connect to qBittorrent, check your settings.", conflict));
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Setup(s => s.IsTorrentLoaded(It.IsAny<string>(), It.IsAny<QBittorrentSettings>()))
+                  .Returns(loaded);
+        }
+
+        [Test]
+        public async Task Download_multi_season_pack_already_added_should_select_files_of_wanted_episodes()
+        {
+            var remoteEpisode = GivenMultiSeasonPackWithWantedEpisodes((2, 1), (3, 1));
+            GivenPackAlreadyAdded(true);
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Setup(s => s.GetTorrentFiles(It.IsAny<string>(), It.IsAny<QBittorrentSettings>()))
+                  .Returns(
+                  [
+                      new QBittorrentTorrentFile { Name = "Pack/S01/S01E01.mkv", Index = 0, Priority = 0 },
+                      new QBittorrentTorrentFile { Name = "Pack/S02/S02E01.mkv", Index = 1, Priority = 1 },
+                      new QBittorrentTorrentFile { Name = "Pack/S03/S03E01.mkv", Index = 2, Priority = 0 },
+                      new QBittorrentTorrentFile { Name = "Pack/S03/S03E02.mkv", Index = 3, Priority = 0 }
+                  ]);
+
+            var id = await Subject.Download(remoteEpisode, CreateIndexer());
+
+            id.Should().NotBeNullOrEmpty();
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.SetFilePriority(It.IsAny<string>(), It.Is<IEnumerable<int>>(i => i.SequenceEqual(new[] { 2 })), 1, It.IsAny<QBittorrentSettings>()), Times.Once());
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.SetFilePriority(It.IsAny<string>(), It.IsAny<IEnumerable<int>>(), 0, It.IsAny<QBittorrentSettings>()), Times.Never());
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.RemoveTorrent(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<QBittorrentSettings>()), Times.Never());
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.StartTorrent(It.IsAny<string>(), It.IsAny<QBittorrentSettings>()), Times.Once());
+        }
+
+        [Test]
+        public void Download_multi_season_pack_conflict_without_loaded_torrent_should_throw_duplicate()
+        {
+            var remoteEpisode = GivenMultiSeasonPackWithWantedEpisodes((2, 1));
+            GivenPackAlreadyAdded(false);
+
+            Assert.ThrowsAsync<DownloadClientDuplicateReleaseException>(async () => await Subject.Download(remoteEpisode, CreateIndexer()));
+        }
+
+        [Test]
+        public void Download_multi_season_pack_should_not_add_magnet_link()
+        {
+            var remoteEpisode = GivenMultiSeasonPackWithWantedEpisodes((2, 1));
+            remoteEpisode.Release.DownloadUrl = "magnet:?xt=urn:btih:ZPBPA2P6ROZPKRHK44D5OW6NHXU5Z6KR&tr=udp";
+
+            Assert.ThrowsAsync<ReleaseDownloadException>(async () => await Subject.Download(remoteEpisode, CreateIndexer()));
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.AddTorrentFromUrl(It.IsAny<string>(), It.IsAny<TorrentSeedConfiguration>(), It.IsAny<QBittorrentSettings>()), Times.Never());
+        }
+
+        [Test]
+        public async Task Download_should_add_whole_multi_season_pack_when_every_episode_is_selected()
+        {
+            GivenSuccessfulDownload();
+
+            var remoteEpisode = CreateRemoteEpisode();
+            remoteEpisode.ParsedEpisodeInfo.FullSeason = true;
+            remoteEpisode.ParsedEpisodeInfo.SeasonNumbers = [1, 2];
+            remoteEpisode.SelectedEpisodeIds = [101, 201];
+            remoteEpisode.RequiresFileSelection = false;
+
+            await Subject.Download(remoteEpisode, CreateIndexer());
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.AddTorrentFromFile(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<TorrentSeedConfiguration>(), It.IsAny<QBittorrentSettings>()), Times.Once());
+
+            Mocker.GetMock<IQBittorrentProxy>()
+                  .Verify(v => v.SetFilePriority(It.IsAny<string>(), It.IsAny<IEnumerable<int>>(), It.IsAny<int>(), It.IsAny<QBittorrentSettings>()), Times.Never());
         }
     }
 }

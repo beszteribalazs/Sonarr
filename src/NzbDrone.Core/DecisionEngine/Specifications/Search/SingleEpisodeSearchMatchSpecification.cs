@@ -56,6 +56,13 @@ namespace NzbDrone.Core.DecisionEngine.Specifications.Search
                 return DownloadSpecDecision.Reject(DownloadRejectionReason.WrongSeason, "Wrong season");
             }
 
+            // Only the selected files of the pack are downloaded, the searched episode among them
+            if (remoteEpisode.HasSelectedEpisodes && singleEpisodeSpec.Episodes.Any(e => remoteEpisode.SelectedEpisodeIds.Contains(e.Id)))
+            {
+                _logger.Debug("Pack contains the searched episode and only the wanted episodes will be downloaded");
+                return DownloadSpecDecision.Accept();
+            }
+
             if (!remoteEpisode.ParsedEpisodeInfo.EpisodeNumbers.Any())
             {
                 _logger.Debug("Full season result during single episode search, skipping.");

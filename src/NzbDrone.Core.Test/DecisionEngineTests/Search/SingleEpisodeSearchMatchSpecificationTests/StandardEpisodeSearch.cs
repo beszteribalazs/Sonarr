@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using FluentAssertions;
 using NUnit.Framework;
 using NzbDrone.Core.DecisionEngine;
 using NzbDrone.Core.DecisionEngine.Specifications.Search;
 using NzbDrone.Core.IndexerSearch.Definitions;
 using NzbDrone.Core.Parser.Model;
+using NzbDrone.Core.Tv;
 using NzbDrone.Test.Common;
 
 namespace NzbDrone.Core.Test.DecisionEngineTests.Search.SingleEpisodeSearchMatchSpecificationTests
@@ -25,9 +27,11 @@ namespace NzbDrone.Core.Test.DecisionEngineTests.Search.SingleEpisodeSearchMatch
                 EpisodeNumbers = [1]
             };
             _remoteEpisode.MappedSeasonNumber = 5;
+            _remoteEpisode.SelectedEpisodeIds = [];
 
             _searchCriteria.SeasonNumber = 5;
             _searchCriteria.EpisodeNumber = 1;
+            _searchCriteria.Episodes = new List<Episode> { new Episode { Id = 501, SeasonNumber = 5, EpisodeNumber = 1 } };
             _information = new ReleaseDecisionInformation(false, _searchCriteria);
         }
 
@@ -94,6 +98,26 @@ namespace NzbDrone.Core.Test.DecisionEngineTests.Search.SingleEpisodeSearchMatch
 
             decision.Accepted.Should().BeFalse();
             decision.Reason.Should().Be(DownloadRejectionReason.FullSeason);
+        }
+
+        [Test]
+        public void should_return_true_if_searched_episode_is_selected_from_season_pack()
+        {
+            _remoteEpisode.ParsedEpisodeInfo.EpisodeNumbers = [];
+            _remoteEpisode.ParsedEpisodeInfo.FullSeason = true;
+            _remoteEpisode.SelectedEpisodeIds = [501, 503];
+
+            Subject.IsSatisfiedBy(_remoteEpisode, _information).Accepted.Should().BeTrue();
+        }
+
+        [Test]
+        public void should_return_false_if_searched_episode_is_not_selected_from_season_pack()
+        {
+            _remoteEpisode.ParsedEpisodeInfo.EpisodeNumbers = [];
+            _remoteEpisode.ParsedEpisodeInfo.FullSeason = true;
+            _remoteEpisode.SelectedEpisodeIds = [503];
+
+            Subject.IsSatisfiedBy(_remoteEpisode, _information).Reason.Should().Be(DownloadRejectionReason.FullSeason);
         }
 
         [Test]

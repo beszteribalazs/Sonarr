@@ -182,6 +182,8 @@ namespace NzbDrone.Core.Download.TrackedDownloads
                         {
                             trackedDownload.RemoteEpisode.Release.IndexerId = downloadHistory.IndexerId;
                         }
+
+                        ApplySelectedEpisodes(trackedDownload.RemoteEpisode, historyItems);
                     }
                 }
 
@@ -264,9 +266,53 @@ namespace NzbDrone.Core.Download.TrackedDownloads
 
             trackedDownload.RemoteEpisode = parsedEpisodeInfo == null ? null : _parsingService.Map(parsedEpisodeInfo, 0, 0, null, 0);
 
+            if (trackedDownload.RemoteEpisode != null)
+            {
+                ApplySelectedEpisodes(trackedDownload.RemoteEpisode, _historyService.FindByDownloadId(trackedDownload.DownloadItem.DownloadId));
+            }
+
             _aggregationService.Augment(trackedDownload.RemoteEpisode);
 
             WarnIfAmbiguous(trackedDownload);
+        }
+
+        // Only the selected episodes of a pack were downloaded, so only they are expected to be imported.
+        // A pack grabbed again for other episodes while downloading keeps one download, so the selections of those grabs are combined.
+        // Grabs before the download was last finished belong to an earlier download of the same torrent
+        private static void ApplySelectedEpisodes(RemoteEpisode remoteEpisode, IEnumerable<EpisodeHistory> history)
+        {
+            if (remoteEpisode?.Episodes == null || history == null)
+            {
+                return;
+            }
+
+            var finishedEventTypes = new[]
+            {
+                EpisodeHistoryEventType.DownloadFolderImported,
+                EpisodeHistoryEventType.DownloadFailed,
+                EpisodeHistoryEventType.DownloadIgnored
+            };
+
+            var episodeIds = history
+                .OrderByDescending(h => h.Date)
+                .TakeWhile(h => !finishedEventTypes.Contains(h.EventType))
+                .Where(h => h.EventType == EpisodeHistoryEventType.Grabbed)
+                .Select(h => h.Data?.FirstOrDefault(d => d.Key.Equals("SelectedEpisodeIds", StringComparison.OrdinalIgnoreCase)).Value)
+                .Where(v => v.IsNotNullOrWhiteSpace())
+                .SelectMany(v => v.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                .Select(s => int.TryParse(s, out var id) ? id : (int?)null)
+                .Where(id => id.HasValue)
+                .Select(id => id.Value)
+                .Distinct()
+                .ToList();
+
+            if (episodeIds.Empty())
+            {
+                return;
+            }
+
+            remoteEpisode.SelectedEpisodeIds = episodeIds;
+            remoteEpisode.Episodes = remoteEpisode.Episodes.Where(e => episodeIds.Contains(e.Id)).ToList();
         }
 
         private static void WarnIfAmbiguous(TrackedDownload trackedDownload)
